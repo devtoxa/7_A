@@ -1,0 +1,6 @@
+{
+    "python.analysis.extraPaths": [
+        "./ai-server"
+    ],
+    "python-envs.defaultEnvManager": "ms-python.python:venv"
+}

@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>02회차 · FastAPI 예측 API 구현 | 스마트물류 예측 관리</title>
+<meta name="description" content="스마트물류 예측 관리 2회차. lifespan 모델 로딩, 단건·배치 예측 API, UPSERT 멱등성, 모델 아티팩트와 오류 처리를 정리합니다.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%230B5D7A'/%3E%3Cpath d='M4 16l5-5 3 3 7-7' stroke='%237FE8CD' stroke-width='2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../assets/site.css">
+<script>document.documentElement.classList.add("js");</script>
+</head>
+<body class="round-2" data-page="02">
+
+<a class="skip" href="#main">본문 바로가기</a>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="../index.html" aria-label="스마트물류 예측 관리 시리즈 홈">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 17l5-5 3 3 7-7"/><path d="M15 8h5v5"/>
+        </svg>
+      </span>
+      <span>스마트물류 예측 관리
+        <small>SMART LOGISTICS FORECAST</small>
+      </span>
+    </a>
+
+    <button class="menu-btn" id="menuBtn" type="button" aria-expanded="false" aria-controls="site-nav">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+        <path d="M4 7h16M4 12h16M4 17h16"/>
+      </svg>
+      메뉴
+    </button>
+
+    <nav class="nav" id="site-nav" aria-label="회차 메뉴">
+      <a href="../index.html">시리즈 홈</a>
+      <a class="round-link" href="../7_A_01/index.html">01</a>
+      <a class="round-link active" href="../7_A_02/index.html" aria-current="page">02</a>
+      <a class="round-link" href="../7_A_03/index.html">03</a>
+      <a class="round-link" href="../7_A_04/index.html">04</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+
+  <!-- ================= PAGE HERO ================= -->
+  <section class="page-hero">
+    <div class="wrap">
+      <nav class="breadcrumb" aria-label="위치">
+        <a href="../index.html">시리즈 홈</a>
+        <span class="sep">/</span>
+        <a href="../7_A_01/index.html">01회차</a>
+        <span class="sep">/</span>
+        <span>02회차</span>
+      </nav>
+
+      <span class="round-tag"><span class="dot"></span> ROUND 02 · SERVING</span>
+      <h1>FastAPI <em>예측 API</em> 구현</h1>
+      <p class="lead">
+        모델을 서버가 시작될 때 한 번만 메모리에 올리고, 단건 예측과 전체 SKU 배치 예측을 제공합니다.
+        같은 배치를 여러 번 실행해도 데이터가 중복되지 않도록 UPSERT와 멱등성을 적용합니다.
+      </p>
+
+      <div class="hero-stats" aria-label="2회차 핵심 수치">
+        <div class="hero-stat"><b>28<span>일</span></b><p>모델 입력 구간</p></div>
+        <div class="hero-stat"><b>7<span>일</span></b><p>예측 지평</p></div>
+        <div class="hero-stat"><b>11.354<span>%</span></b><p>검증 MAPE</p></div>
+        <div class="hero-stat"><b>1<span>회</span></b><p>모델 로딩</p></div>
+      </div>
+
+      <div class="round-progress" aria-hidden="true"><span style="width:50%;"></span></div>
+    </div>
+  </section>
+
+  <!-- ================= GOAL ================= -->
+  <section class="section" id="goal">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <span class="section-tag">Goal</span>
+        <h2>모델을 서비스로 바꾸는 회차</h2>
+        <p>모델 파일을 API 뒤에 두고, 호출할 때마다 안정적으로 같은 형식의 예측을 돌려주게 만듭니다.</p>
+      </div>
+
+      <div class="grid grid-3">
+        <article class="card reveal">
+          <div class="icon-box solid">01</div>
+          <h3>시작 시 1회 로딩</h3>
+          <p><code>lifespan</code>에서 active 모델을 메모리에 올립니다. 요청마다 모델을 새로 읽지 않습니다.</p>
+        </article>
+        <article class="card reveal">
+          <div class="icon-box solid">02</div>
+          <h3>단건 · 배치 예측</h3>
+          <p><code>/predict</code>는 한 SKU를, <code>/predict/batch</code>는 전체 SKU를 예측해 DB에 저장합니다.</p>
+        </article>
+        <article class="card reveal">
+          <div class="icon-box solid">03</div>
+          <h3>일관된 오류 응답</h3>
+          <p>없는 SKU는 404, 잘못된 지평은 422로 구분해 사용자와 운영자가 원인을 알 수 있게 합니다.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= SERVING FLOW ================= -->
+  <section class="section alt" id="flow">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <span class="section-tag">Serving Flow</span>
+        <h2>모델이 API가 되기까지</h2>
+        <p>학습은 별도 스크립트에서 하고, 서버는 만들어진 아티팩트를 읽어 추론만 담당합니다.</p>
+      </div>
+
+      <div class="step-list reveal">
+        <div class="step">
+          <span class="step-no">1</span>
+          <div>
+            <h4>학습과 아티팩트 저장</h4>
+            <p><code>scripts/train.py</code>가 모델·스케일러·피처 정의·메타데이터를 한 폴더에 저장하고 DB에 버전을 등록합니다.</p>
+          </div>
+        </div>
+        <div class="step">
+          <span class="step-no">2</span>
+          <div>
+            <h4>서버 시작 시 모델 로딩</h4>
+            <p><code>lifespan</code>이 active 버전을 찾아 <code>Predictor</code>를 만들고 메모리에 보관합니다. 로딩 로그는 한 번만 찍힙니다.</p>
+          </div>
+        </div>
+        <div class="step">
+          <span class="step-no">3</span>
+          <div>
+            <h4>실적 조회와 추론</h4>
+            <p>요청의 <code>base_date</code>까지 최근 28일 실적을 읽고, 다음 7일의 수량을 예측합니다.</p>
+          </div>
+        </div>
+        <div class="step">
+          <span class="step-no">4</span>
+          <div>
+            <h4>응답 또는 DB 저장</h4>
+            <p>단건은 JSON으로 바로 응답하고, 배치는 <code>prediction_result</code>에 UPSERT로 저장합니다.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-3" style="margin-top:24px;">
+        <div class="card reveal">
+          <div class="icon-box">M</div>
+          <h3>model_def.py</h3>
+          <p>PyTorch LSTM과 scikit-learn 두 백엔드의 모델 정의를 담습니다.</p>
+        </div>
+        <div class="card reveal">
+          <div class="icon-box">P</div>
+          <h3>predictor.py</h3>
+          <p>아티팩트를 메모리에 올려 두고 단건·다건 추론을 수행합니다.</p>
+        </div>
+        <div class="card reveal">
+          <div class="icon-box">L</div>
+          <h3>loader.py</h3>
+          <p>기준일까지의 실적을 SKU별로 조회해 모델 입력 형태로 만듭니다.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= API ================= -->
+  <section class="section" id="api">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <span class="section-tag">API Reference</span>
+        <h2>이번 회차의 엔드포인트</h2>
+        <p>FastAPI를 실행한 뒤 <code>/docs</code>의 Swagger UI에서 직접 호출해 볼 수 있습니다.</p>
+      </div>
+
+      <div class="table-wrap reveal">
+        <table>
+          <thead>
+            <tr><th>Method · Path</th><th>설명</th><th>비고</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><span class="method get">GET</span><code class="path">/health</code></td>
+              <td>서버와 모델 로딩 상태 확인</td>
+              <td><code>model_version</code>, <code>device</code> 반환</td>
+            </tr>
+            <tr>
+              <td><span class="method get">GET</span><code class="path">/model/info</code></td>
+              <td>현재 모델의 메타데이터 조회</td>
+              <td>버전 · 알고리즘 · window · horizon</td>
+            </tr>
+            <tr>
+              <td><span class="method get">GET</span><code class="path">/skus</code></td>
+              <td>활성 품목 목록 조회</td>
+              <td>코드 · 이름 · 카테고리 · 등급</td>
+            </tr>
+            <tr>
+              <td><span class="method post">POST</span><code class="path">/predict</code></td>
+              <td>단일 SKU 수요 예측</td>
+              <td>28일 이력 → 7일 예측</td>
+            </tr>
+            <tr>
+              <td><span class="method post">POST</span><code class="path">/predict/batch</code></td>
+              <td>전체 SKU 일괄 예측 후 DB 저장</td>
+              <td>UPSERT · 멱등 처리</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="split" style="margin-top:24px;">
+        <div class="code-card reveal">
+          <div class="head"><b>POST /predict</b><span>요청 예시</span></div>
+<pre>{
+  <span class="key">"sku_code"</span>: <span class="str">"A-100"</span>,
+  <span class="key">"base_date"</span>: <span class="str">"2026-03-04"</span>,
+  <span class="key">"horizon"</span>: <span class="str">7</span>
+}</pre>
+        </div>
+
+        <div class="code-card reveal">
+          <div class="head"><b>POST /predict</b><span>응답 예시</span></div>
+<pre>{
+  <span class="key">"sku_code"</span>: <span class="str">"A-100"</span>,
+  <span class="key">"model_version"</span>: <span class="str">"demand_ridge_window_v1"</span>,
+  <span class="key">"predictions"</span>: [
+    { <span class="key">"target_date"</span>: <span class="str">"2026-03-05"</span>, <span class="key">"predicted_qty"</span>: <span class="str">42.1</span> },
+    ...
+  ]
+}</pre>
+        </div>
+      </div>
+
+      <div class="callout note reveal" style="margin-top:20px;">
+        <b>BATCH</b>
+        <span>
+          <code>POST /predict/batch?base_date=2026-03-05</code>는 전체 SKU를 예측해 저장하고
+          <code>saved</code>, <code>skipped_sku</code>, <code>versions</code>를 돌려줍니다.
+          기본값 <code>shadow=true</code>는 이후 회차의 standby 모델 비교를 위한 확장 지점입니다.
+        </span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= IDEMPOTENCY ================= -->
+  <section class="section alt" id="idempotency">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <span class="section-tag">Idempotency</span>
+        <h2>같은 배치를 다시 돌려도 중복이 없습니다</h2>
+        <p>배치는 재실행될 수 있습니다. 실패 후 다시 돌리거나, 운영자가 수동으로 재처리할 수 있기 때문입니다.</p>
+      </div>
+
+      <div class="split">
+        <div class="panel reveal">
+          <h3>UPSERT의 기준</h3>
+          <p>
+            <code>prediction_result</code>에서 예측 시점·대상일·SKU·모델 버전을 키로 사용합니다.
+            같은 조합이 이미 있으면 새 행을 추가하지 않고 예측값을 갱신합니다.
+          </p>
+          <ul class="check-list" style="margin-top:16px;">
+            <li><span class="ico">1</span><span><b>재실행 안전</b> — 같은 배치를 두 번 돌려도 건수가 늘지 않습니다.</span></li>
+            <li><span class="ico">2</span><span><b>버전 분리</b> — 모델 버전이 다르면 별도의 예측으로 남습니다.</span></li>
+            <li><span class="ico">3</span><span><b>추적 가능</b> — 언제 예측했는지와 어떤 모델을 썼는지 함께 저장합니다.</span></li>
+          </ul>
+        </div>
+
+        <div class="panel dark reveal">
+          <h3>왜 멱등성이 중요할까</h3>
+          <p>
+            배치가 중간에 실패하면 일부 SKU만 저장될 수 있습니다.
+            이때 단순 INSERT를 쓰면 재실행 시 중복이 쌓이고, 화면에는 같은 날짜의 예측이 여러 개 보입니다.
+          </p>
+          <div class="callout dark" style="margin-top:18px;">
+            <strong>CHECK</strong>
+            <span>같은 배치를 두 번 실행한 뒤 <code>prediction_result</code>의 건수가 그대로인지 확인합니다.</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= MODEL ================= -->
+  <section class="section" id="model">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <span class="section-tag">Model</span>
+        <h2>모델과 백엔드</h2>
+        <p>실습 환경에 따라 scikit-learn 또는 PyTorch 백엔드를 선택할 수 있습니다.</p>
+      </div>
+
+      <div class="split">
+        <div class="panel reveal">
+          <h3>두 가지 백엔드</h3>
+          <ul class="check-list">
+            <li><span class="ico">S</span><span><b>sklearn</b> — Ridge Window. torch 없이도 전 회차 실습이 가능합니다.</span></li>
+            <li><span class="ico">T</span><span><b>torch</b> — LSTM 계열. GPU나 Colab 환경에서 사용할 수 있습니다.</span></li>
+          </ul>
+          <div class="callout note" style="margin-top:18px;">
+            <b>ENV</b>
+            <span><code>MODEL_BACKEND=sklearn</code> 또는 <code>MODEL_BACKEND=torch</code>로 선택합니다.</span>
+          </div>
+
+          <h3 style="margin-top:24px;">모델 입력과 출력</h3>
+          <ul class="check-list">
+            <li><span class="ico">IN</span><span>기준일까지 최근 <b>28일</b>의 일별 출고량</span></li>
+            <li><span class="ico">OUT</span><span>다음 <b>7일</b>의 일별 예측 수량</span></li>
+            <li><span class="ico">M</span><span>검증 MAPE <b>11.354%</b> (실습 데이터 기준)</span></li>
+          </ul>
+        </div>
+
+        <aside class="model-card reveal">
+          <div class="head">
+            <span class="badge-dot"></span>
+            <b>등록된 모델</b>
+            <span>ACTIVE</span>
+          </div>
+          <dl class="kv">
+            <div><dt>버전</dt><dd>demand_ridge_window_v1</dd></div>
+            <div><dt>알고리즘</dt><dd>Ridge Window</dd></div>
+            <div><dt>학습 기간</dt><dd>2023-04 ~ 2026-03</dd></div>
+            <div><dt>입력 구간</dt><dd>28일</dd></div>
+            <div><dt>예측 지평</dt><dd>7일</dd></div>
+            <div><dt>검증 MAPE</dt><dd>11.354%</dd></div>
+            <div><dt>최근 가중</dt><dd>최근 6개월 ×2</dd></div>
+          </dl>
+          <div class="model-foot">
+            검증 MAPE는 실습 데이터 기준값이며 실제 운영 성과를 보장하지 않습니다.
+            <strong>scikit-learn · PyTorch</strong> 두 백엔드를 선택할 수 있습니다.
+          </div>
+        </aside>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= ERRORS ================= -->
+  <section class="section alt" id="errors">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <span class="section-tag">Errors</span>
+        <h2>실패를 구분해서 알려줍니다</h2>
+        <p>모든 실패를 500으로 뭉뚱그리면 화면도 운영도 원인을 알 수 없습니다.</p>
+      </div>
+
+      <div class="grid grid-3">
+        <article class="card reveal">
+          <div class="icon-box" style="background:#FBEDE8;color:#A7472B;">404</div>
+          <h3>없는 SKU</h3>
+          <p><code>Z-999</code>처럼 존재하지 않는 품목은 404로 응답합니다. 사용자 입력 오류이므로 폴백하지 않습니다.</p>
+        </article>
+        <article class="card reveal">
+          <div class="icon-box" style="background:#FCF4E4;color:#9A6A14;">422</div>
+          <h3>잘못된 요청</h3>
+          <p><code>horizon: 100</code>처럼 허용 범위를 벗어난 값은 422로 거절합니다. Pydantic이 형식을 검증합니다.</p>
+        </article>
+        <article class="card reveal">
+          <div class="icon-box" style="background:#EAF4F8;color:#0B5D7A;">503</div>
+          <h3>모델 미로딩</h3>
+          <p>모델이 아직 없거나 로딩에 실패하면 예측 대신 명확한 오류를 반환합니다.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= RUN ================= -->
+  <section class="section" id="run">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <span class="section-tag">Practice</span>
+        <h2>학습하고, 서버를 띄우고, 예측합니다</h2>
+        <p>아래 명령은 프로젝트 루트에서 실행합니다.</p>
+      </div>
+
+      <div class="grid grid-2">
+        <div class="run-card reveal">
+          <div class="head"><b>1 · 학습과 모델 등록</b><span>v1</span></div>
+<pre><span class="cmt"># 드리프트가 시작되기 전까지만 학습</span>
+<span class="cmd">python -m scripts.train --from 2023-04-01 --to 2026-03-04 --version v1 --activate</span>
+
+<span class="cmt"># 배치 예측 (5회차에서 쓸 데이터)</span>
+<span class="cmd">python -m scripts.run_batch --from 2026-03-05 --to 2026-03-30</span></pre>
+        </div>
+
+        <div class="run-card reveal">
+          <div class="head"><b>2 · 서버 실행</b><span>포트 8000</span></div>
+<pre><span class="cmt"># 모델이 메모리에 한 번 로딩됩니다</span>
+<span class="cmd">uvicorn app.main:app --app-dir ai-server --reload --port 8000</span>
+
+<span class="cmt"># Swagger에서 직접 호출</span>
+<span class="str">http://127.0.0.1:8000/docs</span></pre>
+        </div>
+      </div>
+
+      <div class="split" style="margin-top:24px;">
+        <div class="panel reveal">
+          <h3>다루는 파일</h3>
+          <div class="table-wrap" style="box-shadow:none;border:0;">
+            <table style="min-width:0;">
+              <tbody>
+                <tr><td><code class="path">model_def.py</code></td><td>모델 정의 (PyTorch / scikit-learn)</td></tr>
+                <tr><td><code class="path">predictor.py</code></td><td>아티팩트를 메모리에 올려 두는 예측기</td></tr>
+                <tr><td><code class="path">loader.py</code></td><td>실적 조회</td></tr>
+                <tr><td><code class="path">schemas.py</code></td><td>요청·응답 형식 (Pydantic)</td></tr>
+                <tr><td><code class="path">errors.py</code></td><td>실패 유형별 예외</td></tr>
+                <tr><td><code class="path">scripts/train.py</code></td><td>학습 → 아티팩트 저장 → DB 등록</td></tr>
+                <tr><td><code class="path">scripts/run_batch.py</code></td><td>배치 예측 생성</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel accent reveal">
+          <h3>체크포인트</h3>
+          <ul class="check-list">
+            <li><span class="ico">✓</span><span><code>/health</code>의 <code>model_version</code>이 <code>demand_..._v1</code>로 채워진다.</span></li>
+            <li><span class="ico">✓</span><span>터미널에 <code>model loaded</code> 로그가 한 번만 찍힌다.</span></li>
+            <li><span class="ico">✓</span><span><code>/predict</code>가 7일치 예측을 돌려준다.</span></li>
+            <li><span class="ico">✓</span><span>없는 SKU는 404, <code>horizon: 100</code>은 422다.</span></li>
+            <li><span class="ico">✓</span><span>같은 배치를 두 번 돌려도 건수가 늘지 않는다.</span></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= NEXT ================= -->
+  <section class="section alt tight">
+    <div class="wrap">
+      <div class="page-nav reveal">
+        <a href="../7_A_01/index.html">
+          <small>PREV · ROUND 01</small>
+          <b>← 예측 운영의 개념과 아키텍처</b>
+        </a>
+        <a class="next" href="../7_A_03/index.html">
+          <small>NEXT · ROUND 03</small>
+          <b>Spring Boot ↔ FastAPI 연계 →</b>
+        </a>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <div>
+      <div class="fbrand">
+        <span class="brand-mark" style="width:26px;height:26px;border-radius:8px;">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="width:15px;height:15px;" aria-hidden="true">
+            <path d="M3 17l5-5 3 3 7-7"/><path d="M15 8h5v5"/>
+          </svg>
+        </span>
+        스마트물류 예측 관리 · 02회차
+      </div>
+      <p class="disc">
+        7번 과목 · 스마트물류 운영 및 분석 · 실습 프로젝트 소개 페이지.<br>
+        실습용 합성 데이터를 사용했으며 개인정보를 포함하지 않습니다.
+      </p>
+    </div>
+    <nav class="foot-links" aria-label="회차 바로가기">
+      <a href="../index.html">시리즈 홈</a>
+      <a href="../7_A_01/index.html">01회차</a>
+      <a href="../7_A_03/index.html">03회차</a>
+      <a href="../7_A_04/index.html">04회차</a>
+    </nav>
+  </div>
+</footer>
+
+<script src="../assets/site.js"></script>
+</body>
+</html>

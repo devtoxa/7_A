@@ -1,0 +1,154 @@
+"""
+FastAPI 엔트리포인트
+--------------------
+이 파일은 2회차까지의 엔드포인트만 담고 있습니다. (회차를 주석과 tags 로 표시)
+실행:  uvicorn app.main:app --reload --port 8000
+문서:  http://127.0.0.1:8000/docs
+"""
+import logging
+from contextlib import asynccontextmanager
+from datetime import date, datetime, timedelta
+
+from fastapi import Depends, FastAPI, Request
+from fastapi.responses import JSONResponse
+
+from app.config import ARTIFACT_DIR, HORIZON
+from app.db import fetch_all, fetch_one, get_session, upsert
+from app.errors import ForecastError, ModelNotLoaded
+from app.loader import load_history, load_history_bulk
+from app.predictor import Predictor
+from app.schemas import BatchResult, PredictPoint, PredictRequest, PredictResponse
+
+logging.basicConfig(level=logging.INFO, format="%(levelname)-5s %(name)s - %(message)s")
+log = logging.getLogger("forecast")
+
+ml: dict = {}       # 전역 보관소 (2회차)
+
+
+def active_version(db) -> str | None:
+    row = fetch_one(db, "SELECT version FROM model_version WHERE status = 'active' LIMIT 1")
+    return row["version"] if row else None
+
+
+def load_active(db):
+    v = active_version(db)
+    if not v:
+        return None
+    try:
+        ml["predictor"] = Predictor(v)
+        log.info("model loaded: %s", v)
+        return ml["predictor"]
+    except FileNotFoundError as e:
+        log.error("아티팩트 로딩 실패: %s", e)
+        return None
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """2회차: 서버가 뜰 때 모델을 한 번만 올립니다."""
+    from app.db import SessionLocal
+    db = SessionLocal()
+    try:
+        load_active(db)
+    finally:
+        db.close()
+    yield
+    ml.clear()
+
+
+app = FastAPI(title="스마트물류 수요예측 API",
+              description="7번 과목 실습용 예측 서버 — 2회차까지", version="1.0.0",
+              lifespan=lifespan)
+
+
+@app.exception_handler(ForecastError)
+def handle_forecast_error(request: Request, exc: ForecastError):
+    log.warning("%s %s -> %s", request.method, request.url.path, exc.code)
+    return JSONResponse(status_code=exc.status_code,
+                        content={"code": exc.code, "message": exc.message})
+
+
+# ======================================================================
+# 1 · 2회차 — 헬스체크와 모델 정보
+# ======================================================================
+@app.get("/health", tags=["1-2회차"])
+def health_check():
+    p = ml.get("predictor")
+    return {
+        "status": "ok" if p else "model_not_loaded",
+        "model_version": p.version if p else None,
+        "device": p.device if p else None,
+        "checked_at": datetime.now().isoformat(timespec="seconds"),
+    }
+
+
+@app.get("/model/info", tags=["1-2회차"])
+def model_info():
+    p = ml.get("predictor")
+    if p is None:
+        raise ModelNotLoaded()
+    return {"version": p.version, "algorithm": p.algorithm, **p.meta,
+            "window": p.window, "horizon": p.horizon, "device": p.device}
+
+
+@app.get("/skus", tags=["1-2회차"])
+def skus(db=Depends(get_session)):
+    """4회차: 화면의 품목 목록. 하드코딩 대신 서버에서 받습니다."""
+    rows = fetch_all(db, """SELECT sku_code AS code, sku_name AS name, category, grade
+                            FROM sku WHERE active = 1 ORDER BY sku_code""")
+    return rows
+
+
+# ======================================================================
+# 2회차 — 예측
+# ======================================================================
+@app.post("/predict", response_model=PredictResponse, tags=["1-2회차"])
+def predict(req: PredictRequest, db=Depends(get_session)):
+    p = ml.get("predictor") or load_active(db)
+    if p is None:
+        raise ModelNotLoaded()
+
+    history = load_history(db, req.sku_code, req.base_date, p.window)
+    qty = p.predict(history, req.horizon)
+
+    points = [PredictPoint(target_date=req.base_date + timedelta(days=i + 1),
+                           predicted_qty=round(float(v), 1))
+              for i, v in enumerate(qty)]
+    return PredictResponse(sku_code=req.sku_code, model_version=p.version,
+                           predictions=points)
+
+
+@app.post("/predict/batch", response_model=BatchResult, tags=["1-2회차"])
+def predict_batch(base_date: date, shadow: bool = True, db=Depends(get_session)):
+    """전체 SKU 일괄 예측. shadow=True 면 standby 모델도 함께 예측합니다(7회차)."""
+    versions = [r["version"] for r in fetch_all(
+        db, "SELECT version FROM model_version WHERE status IN ('active','standby')")]
+    if not versions:
+        raise ModelNotLoaded()
+    if not shadow:
+        versions = [v for v in versions if v == active_version(db)]
+
+    histories = load_history_bulk(db, base_date)
+    all_sku = {r["sku_code"] for r in fetch_all(db, "SELECT sku_code FROM sku WHERE active=1")}
+    skipped = len(all_sku - set(histories))
+
+    now = datetime.now().isoformat(timespec="seconds")
+    rows, used = [], []
+    for version in versions:
+        try:
+            p = Predictor(version)
+        except FileNotFoundError:
+            continue
+        used.append(version)
+        preds = p.predict_many(histories)
+        for sku, qty in preds.items():
+            for i, v in enumerate(qty):
+                rows.append(dict(predicted_at=now,
+                                 target_date=str(base_date + timedelta(days=i + 1)),
+                                 sku_code=sku, predicted_qty=round(float(v), 2),
+                                 model_version=version))
+
+    upsert(db, "prediction_result", rows,
+           ["predicted_at", "target_date", "sku_code", "model_version"])
+    log.info("batch saved %d rows (versions=%s, skipped=%d)", len(rows), used, skipped)
+    return BatchResult(saved=len(rows), skipped_sku=skipped, versions=used)

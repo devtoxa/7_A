@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>03회차 · Spring Boot ↔ FastAPI 연계 | 스마트물류 예측 관리</title>
+<meta name="description" content="스마트물류 예측 관리 3회차. WebClient 타임아웃과 재시도, DB 저장값 폴백, LIVE/CACHED 응답 상태를 정리합니다.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%230B5D7A'/%3E%3Cpath d='M4 16l5-5 3 3 7-7' stroke='%237FE8CD' stroke-width='2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../assets/site.css">
+<script>document.documentElement.classList.add("js");</script>
+</head>
+<body class="round-3" data-page="03">
+
+<a class="skip" href="#main">본문 바로가기</a>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="../index.html" aria-label="스마트물류 예측 관리 시리즈 홈">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 17l5-5 3 3 7-7"/><path d="M15 8h5v5"/>
+        </svg>
+      </span>
+      <span>스마트물류 예측 관리
+        <small>SMART LOGISTICS FORECAST</small>
+      </span>
+    </a>
+
+    <button class="menu-btn" id="menuBtn" type="button" aria-expanded="false" aria-controls="site-nav">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+        <path d="M4 7h16M4 12h16M4 17h16"/>
+      </svg>
+      메뉴
+    </button>
+
+    <nav class="nav" id="site-nav" aria-label="회차 메뉴">
+      <a href="../index.html">시리즈 홈</a>
+      <a class="round-link" href="../7_A_01/index.html">01</a>
+      <a class="round-link" href="../7_A_02/index.html">02</a>
+      <a class="round-link active" href="../7_A_03/index.html" aria-current="page">03</a>
+      <a class="round-link" href="../7_A_04/index.html">04</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+
+  <!-- ================= PAGE HERO ================= -->
+  <section class="page-hero">
+    <div class="wrap">
+      <nav class="breadcrumb" aria-label="위치">
+        <a href="../index.html">시리즈 홈</a>
+        <span class="sep">/</span>
+        <a href="../7_A_02/index.html">02회차</a>
+        <span class="sep">/</span>
+        <span>03회차</span>
+      </nav>
+
+      <span class="round-tag"><span class="dot"></span> ROUND 03 · INTEGRATION</span>
+      <h1>Spring Boot ↔<br><em>FastAPI 연계</em></h1>
+      <p class="lead">
+        업무 서버가 AI 서버를 호출하게 만들고, 장애에 견디는 호출을 구현합니다.
+        연결 2초·응답 5초 타임아웃과 재시도를 두고, AI 서버가 멈춰도
+        DB에 저장된 예측으로 화면을 유지하는 폴백 구조를 만듭니다.
+      </p>
+
+      <div class="hero-stats" aria-label="3회차 핵심 수치">
+        <div class="hero-stat"><b>2<span>초</span></b><p>연결 타임아웃</p></div>
+        <div class="hero-stat"><b>5<span>초</span></b><p>응답 타임아웃</p></div>
+        <div class="hero-stat"><b>2<span>회</span></b><p>재시도</p></div>
+        <div class="hero-stat"><b>2<span>상태</span></b><p>LIVE / CACHED</p></div>
+      </div>
+
+      <div class="round-progress" aria-hidden="true"><span style="width:75%;"></span></div>
+    </div>
+  </section>
+
+  <!-- ================= GOAL ================= -->
+  <section class="section" id="goal">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <span class="section-tag">Goal</span>
+        <h2>AI 서버가 죽어도 화면은 살아야 합니다</h2>
+        <p>
+          예측 서버는 업무 화면의 일부입니다. 예측이 잠시 안 되더라도
+          발주 담당자가 아무것도 할 수 없게 만들어서는 안 됩니다.
+        </p>
+      </div>
+
+      <div class="grid grid-3">
+        <article class="card reveal">
+          <div class="icon-box solid">01</div>
+          <h3>호출의 경계를 만든다</h3>
+          <p>Spring Boot가 WebClient로 FastAPI를 호출하고, 화면에는 업무 API만 노출합니다.</p>
+        </article>
+        <article class="card reveal">
+          <div class="icon-box solid">02</div>
+          <h3>장애를 견딘다</h3>
+          <p>연결·응답 타임아웃과 재시도를 두어 느린 호출이 전체 화면을 붙잡지 않게 합니다.</p>
+        </article>
+        <article class="card reveal">
+          <div class="icon-box solid">03</div>
+          <h3>상태를 숨기지 않는다</h3>
+          <p>실시간 예측은 <code>LIVE</code>, 저장값 대체는 <code>CACHED</code>로 구분해 응답합니다.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= FLOW ================= -->
+  <section class="section alt" id="flow">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <span class="section-tag">Integration Flow</span>
+        <h2>업무 서버가 예측의 완충지대가 됩니다</h2>
+        <p>React는 Spring Boot만 바라보고, Spring Boot가 FastAPI의 지연과 실패를 흡수합니다.</p>
+      </div>
+
+      <div class="arch-flow reveal">
+        <div class="arch-node">
+          <span class="port">:5173</span>
+          <div class="arch-icon" style="background:linear-gradient(135deg,#1C93A8,#0B5D7A);">UI</div>
+          <h4>React</h4>
+          <p>품목을 고르고 예측 차트를 표시합니다. AI 서버의 존재를 직접 알 필요가 없습니다.</p>
+          <div class="tagline">FETCH → SPRING</div>
+        </div>
+        <div class="arch-arrow" aria-hidden="true"><span>→</span></div>
+
+        <div class="arch-node highlight">
+          <span class="port">:8080</span>
+          <div class="arch-icon" style="background:linear-gradient(135deg,#E0982B,#D2603F);">API</div>
+          <h4>Spring Boot</h4>
+          <p>업무 API를 제공하고, WebClient로 AI 서버를 호출합니다. 실패하면 DB 값을 읽습니다.</p>
+          <div class="tagline">TIMEOUT · RETRY · FALLBACK</div>
+        </div>
+        <div class="arch-arrow" aria-hidden="true"><span>→</span></div>
+
+        <div class="arch-node">
+          <span class="port">:8000</span>
+          <div class="arch-icon" style="background:linear-gradient(135deg,#2FAE8E,#1C93A8);">AI</div>
+          <h4>FastAPI</h4>
+          <p>모델을 메모리에 올려 두고 예측을 수행합니다. 정상일 때 <code>LIVE</code> 응답을 만듭니다.</p>
+          <div class="tagline">PREDICT</div>
+        </div>
+        <div class="arch-arrow" aria-hidden="true"><span>→</span></div>
+
+        <div class="arch-node">
+          <span class="port">DB</span>
+          <div class="arch-icon" style="background:linear-gradient(135deg,#5D7481,#16323F);">DB</div>
+          <h4>Database</h4>
+          <p>배치로 저장된 예측 결과를 보관합니다. AI 서버 장애 시 폴백의 원천이 됩니다.</p>
+          <div class="tagline">SAVED FORECAST</div>
+        </div>
+      </div>
+
+      <div class="arch-caption reveal">
+        <span class="pill green">LIVE · 실시간 예측</span>
+        <span class="pill amber">CACHED · 저장된 예측</span>
+        <span class="pill gray">404 · 사용자 오류는 폴백하지 않음</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= RESILIENCE ================= -->
+  <section class="section" id="resilience">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <span class="section-tag">Resilience</span>
+        <h2>세 가지 장치로 호출을 보호합니다</h2>
+        <p>타임아웃, 재시도, 폴백은 각각 다른 문제를 해결합니다.</p>
+      </div>
+
+      <div class="grid grid-3">
+        <article class="card reveal">
+          <div class="icon-box solid">T</div>
+          <h3>Timeout</h3>
+          <p>연결 2초, 응답 5초. 느린 AI 서버가 업무 요청을 무한정 붙잡지 않게 합니다.</p>
+          <div class="chip-row"><span class="chip">connect 2s</span><span class="chip">response 5s</span></div>
+        </article>
+        <article class="card reveal">
+          <div class="icon-box solid">R</div>
+          <h3>Retry</h3>
+          <p>일시적인 네트워크 오류를 backoff와 함께 재시도합니다. 로그에 <code>retry 1/2</code>가 남습니다.</p>
+          <div class="chip-row"><span class="chip">backoff</span><span class="chip">2회</span></div>
+        </article>
+        <article class="card reveal">
+          <div class="icon-box solid">F</div>
+          <h3>Fallback</h3>
+          <p>재시도까지 실패하면 DB의 저장된 예측을 읽어 200 응답을 유지합니다.</p>
+          <div class="chip-row"><span class="chip">JdbcTemplate</span><span class="chip">CACHED</span></div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= FAILURE SEQUENCE ================= -->
+  <section class="section alt" id="failure">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <span class="section-tag">Failure Drill</span>
+        <h2>장애를 직접 재현해 봅니다</h2>
+        <p>FastAPI를 끄고 같은 요청을 보내면 Spring 로그에서 장애 대응 순서를 볼 수 있습니다.</p>
+      </div>
+
+      <div class="split">
+        <div class="timeline reveal">
+          <div class="timeline-item">
+            <span class="timeline-no">STEP 1</span>
+            <div class="timeline-body">
+              <h4>FastAPI 터미널에서 서버 종료</h4>
+              <p><code>Ctrl+C</code>로 AI 서버를 끕니다. 업무 서버와 DB는 그대로 둡니다.</p>
+            </div>
+          </div>
+          <div class="timeline-item">
+            <span class="timeline-no">STEP 2</span>
+            <div class="timeline-body">
+              <h4>같은 예측 요청을 다시 호출</h4>
+              <p><code>curl "http://localhost:8080/api/forecast?sku=A-100&amp;days=7"</code></p>
+            </div>
+          </div>
+          <div class="timeline-item">
+            <span class="timeline-no">STEP 3</span>
+            <div class="timeline-body">
+              <h4>재시도 로그 확인</h4>
+              <p><code>retry 1/2</code>, <code>retry 2/2</code>가 찍힌 뒤 “AI 서버 호출 실패, DB 값으로 대체합니다”가 나옵니다.</p>
+            </div>
+          </div>
+          <div class="timeline-item">
+            <span class="timeline-no">STEP 4</span>
+            <div class="timeline-body">
+              <h4>200 CACHED 응답 확인</h4>
+              <p>저장소 구현 과제를 마쳤다면 <code>source: "CACHED"</code>로 200 응답이 옵니다. 과제 전에는 503도 정상입니다.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="code-card reveal">
+          <div class="head"><b>GET /api/forecast</b><span>정상 응답 개념 예시</span></div>
+<pre>{
+  <span class="key">"sku"</span>: <span class="str">"A-100"</span>,
+  <span class="key">"source"</span>: <span class="str">"LIVE"</span>,
+  <span class="key">"modelVersion"</span>: <span class="str">"demand_ridge_window_v1"</span>,
+  <span class="key">"actuals"</span>: [ ... ],
+  <span class="key">"forecast"</span>: [ ... ]
+}
+
+<span class="cmt">// AI 서버 장애 시</span>
+<span class="key">"source"</span>: <span class="str">"CACHED"</span></pre>
+        </div>
+      </div>
+
+      <div class="callout warn reveal" style="margin-top:24px;">
+        <b>CARE</b>
+        <span>
+          없는 SKU는 404로 응답하며 폴백하지 않습니다.
+          사용자 입력 오류를 저장값으로 덮으면 잘못된 품목을 정상처럼 보이게 만들 수 있기 때문입니다.
+        </span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= COMPONENTS ================= -->
+  <section class="section" id="components">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <span class="section-tag">Components</span>
+        <h2>Spring Boot 쪽의 역할 분담</h2>
+        <p>설정, 호출, 업무 로직, 저장소 조회를 분리해 장애 대응을 읽기 쉽게 만듭니다.</p>
+      </div>
+
+      <div class="table-wrap reveal">
+        <table>
+          <thead>
+            <tr><th>구성 요소</th><th>역할</th><th>핵심</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code class="path">WebClientConfig</code></td>
+              <td>AI 서버 호출 클라이언트 설정</td>
+              <td>연결 2초 · 응답 5초 타임아웃</td>
+            </tr>
+            <tr>
+              <td><code class="path">ForecastClient</code></td>
+              <td>FastAPI 호출과 오류 번역</td>
+              <td>재시도(backoff) · 예외 변환</td>
+            </tr>
+            <tr>
+              <td><code class="path">ForecastService</code></td>
+              <td>업무 흐름과 폴백 결정</td>
+              <td>LIVE 실패 시 CACHED 조회</td>
+            </tr>
+            <tr>
+              <td><code class="path">SavedForecastRepository</code></td>
+              <td>저장된 예측 조회</td>
+              <td>JdbcTemplate으로 <code>prediction_result</code> 읽기</td>
+            </tr>
+            <tr>
+              <td><code class="path">exception/*</code></td>
+              <td>AI 서버 오류 코드를 Java 예외로 변환</td>
+              <td>404 · 422 · 503 구분</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="grid grid-2" style="margin-top:24px;">
+        <div class="panel reveal">
+          <h3>application.yml의 핵심</h3>
+          <ul class="check-list">
+            <li><span class="ico">URL</span><span>AI 서버 주소를 환경별로 분리</span></li>
+            <li><span class="ico">T</span><span>연결·응답 타임아웃을 명시</span></li>
+            <li><span class="ico">R</span><span>재시도 횟수와 backoff 설정</span></li>
+            <li><span class="ico">D</span><span>폴백 조회에 사용할 DB 연결</span></li>
+          </ul>
+        </div>
+
+        <div class="panel accent reveal">
+          <h3>DB 선택</h3>
+          <p>실습 기본은 SQLite 파일 하나입니다. PostgreSQL로 바꿔도 애플리케이션 구조는 그대로 유지됩니다.</p>
+          <div class="callout note" style="margin-top:14px;">
+            <b>DSN</b>
+            <span><code>postgresql+psycopg://&lt;user&gt;:&lt;password&gt;@localhost:5432/smartlogi</code></span>
+          </div>
+          <p class="muted" style="margin-top:12px;">
+            접속 정보는 예시이며, 실제 값은 환경 변수로만 관리합니다.
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= RUN ================= -->
+  <section class="section alt" id="run">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <span class="section-tag">Practice</span>
+        <h2>실행과 확인</h2>
+        <p>FastAPI가 떠 있는 상태에서 Spring Boot를 실행합니다.</p>
+      </div>
+
+      <div class="grid grid-2">
+        <div class="run-card reveal">
+          <div class="head"><b>1 · Spring Boot 실행</b><span>포트 8080</span></div>
+<pre><span class="cmt"># Windows</span>
+<span class="cmd">cd api-server</span>
+<span class="cmd">.\gradlew bootRun</span>
+
+<span class="cmt"># macOS / Linux</span>
+<span class="cmd">cd api-server && ./gradlew bootRun</span></pre>
+        </div>
+
+        <div class="run-card reveal">
+          <div class="head"><b>2 · 업무 API 호출</b><span>curl</span></div>
+<pre><span class="cmd">curl "http://localhost:8080/api/forecast?sku=A-100&amp;days=7"</span>
+
+<span class="cmt"># FastAPI를 끈 뒤 같은 요청을 다시 실행</span>
+<span class="cmt"># → 재시도 후 CACHED 또는 503</span></pre>
+        </div>
+      </div>
+
+      <div class="grid grid-3" style="margin-top:24px;">
+        <div class="panel reveal">
+          <h3>체크포인트 1</h3>
+          <p>AI 서버가 켜져 있으면 <code>source: "LIVE"</code>로 응답합니다.</p>
+        </div>
+        <div class="panel reveal">
+          <h3>체크포인트 2</h3>
+          <p>AI 서버를 끄면 재시도 후 <code>source: "CACHED"</code>로 200을 유지합니다.</p>
+        </div>
+        <div class="panel reveal">
+          <h3>체크포인트 3</h3>
+          <p>없는 SKU는 폴백하지 않고 404로 응답합니다.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= NEXT ================= -->
+  <section class="section tight">
+    <div class="wrap">
+      <div class="page-nav reveal">
+        <a href="../7_A_02/index.html">
+          <small>PREV · ROUND 02</small>
+          <b>← FastAPI 예측 API 구현</b>
+        </a>
+        <a class="next" href="../7_A_04/index.html">
+          <small>NEXT · ROUND 04</small>
+          <b>예측 결과 저장과 React 대시보드 →</b>
+        </a>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <div>
+      <div class="fbrand">
+        <span class="brand-mark" style="width:26px;height:26px;border-radius:8px;">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="width:15px;height:15px;" aria-hidden="true">
+            <path d="M3 17l5-5 3 3 7-7"/><path d="M15 8h5v5"/>
+          </svg>
+        </span>
+        스마트물류 예측 관리 · 03회차
+      </div>
+      <p class="disc">
+        7번 과목 · 스마트물류 운영 및 분석 · 실습 프로젝트 소개 페이지.<br>
+        실습용 합성 데이터를 사용했으며 개인정보를 포함하지 않습니다.
+      </p>
+    </div>
+    <nav class="foot-links" aria-label="회차 바로가기">
+      <a href="../index.html">시리즈 홈</a>
+      <a href="../7_A_01/index.html">01회차</a>
+      <a href="../7_A_02/index.html">02회차</a>
+      <a href="../7_A_04/index.html">04회차</a>
+    </nav>
+  </div>
+</footer>
+
+<script src="../assets/site.js"></script>
+</body>
+</html>

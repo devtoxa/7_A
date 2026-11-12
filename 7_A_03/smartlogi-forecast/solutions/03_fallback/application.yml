@@ -1,0 +1,26 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: api-server
+  # [3회차 심화 · 폴백] 배치가 예측을 저장해 둔 DB
+  datasource:
+    url: ${DB_JDBC_URL:jdbc:sqlite:../smartlogi.db}    # api-server 폴더 기준 상위의 smartlogi.db
+    driver-class-name: ${DB_DRIVER:org.sqlite.JDBC}
+    username: ${DB_USER:}
+    password: ${DB_PASSWORD:}
+    hikari:
+      maximum-pool-size: 2
+
+forecast:
+  ai-base-url: http://127.0.0.1:8000    # FastAPI 주소
+  connect-timeout-ms: 2000              # 3회차: 연결 타임아웃
+  response-timeout-ms: 5000             # 3회차: 응답 타임아웃
+  retry-max: 2                          # 3회차: 최대 재시도 횟수
+  retry-backoff-ms: 300
+  base-date: 2026-03-30                 # 실습 데이터의 마지막 날짜 (비우면 오늘 기준)
+
+logging:
+  level:
+    com.bsp.logi: INFO

@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>01회차 · 예측 운영의 개념과 아키텍처 | 스마트물류 예측 관리</title>
+<meta name="description" content="스마트물류 예측 관리 1회차. 모델 개발과 운영의 차이, MLOps 4축, 4계층 아키텍처, DB 스키마, 합성 데이터, FastAPI 헬스체크를 정리합니다.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%230B5D7A'/%3E%3Cpath d='M4 16l5-5 3 3 7-7' stroke='%237FE8CD' stroke-width='2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../assets/site.css">
+<script>document.documentElement.classList.add("js");</script>
+</head>
+<body class="round-1" data-page="01">
+
+<a class="skip" href="#main">본문 바로가기</a>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="../index.html" aria-label="스마트물류 예측 관리 시리즈 홈">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 17l5-5 3 3 7-7"/><path d="M15 8h5v5"/>
+        </svg>
+      </span>
+      <span>스마트물류 예측 관리
+        <small>SMART LOGISTICS FORECAST</small>
+      </span>
+    </a>
+
+    <button class="menu-btn" id="menuBtn" type="button" aria-expanded="false" aria-controls="site-nav">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+        <path d="M4 7h16M4 12h16M4 17h16"/>
+      </svg>
+      메뉴
+    </button>
+
+    <nav class="nav" id="site-nav" aria-label="회차 메뉴">
+      <a href="../index.html">시리즈 홈</a>
+      <a class="round-link active" href="../7_A_01/index.html" aria-current="page">01</a>
+      <a class="round-link" href="../7_A_02/index.html">02</a>
+      <a class="round-link" href="../7_A_03/index.html">03</a>
+      <a class="round-link" href="../7_A_04/index.html">04</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+
+  <!-- ================= PAGE HERO ================= -->
+  <section class="page-hero">
+    <div class="wrap">
+      <nav class="breadcrumb" aria-label="위치">
+        <a href="../index.html">시리즈 홈</a>
+        <span class="sep">/</span>
+        <span>01회차</span>
+      </nav>
+
+      <span class="round-tag"><span class="dot"></span> ROUND 01 · ARCHITECTURE</span>
+      <h1>예측 운영의 개념과<br><em>시스템 아키텍처</em></h1>
+      <p class="lead">
+        모델을 만드는 일과 모델을 운영하는 일은 다릅니다.
+        이 회차는 앞으로 9회차 동안 무엇을 만들지 설계하는 시간입니다.
+        4계층 구조와 DB 스키마를 세우고, 합성 데이터를 만든 뒤 FastAPI의 헬스체크를 띄웁니다.
+      </p>
+
+      <div class="hero-stats" aria-label="1회차 핵심 수치">
+        <div class="hero-stat"><b>4<span>개</span></b><p>기본 DB 테이블</p></div>
+        <div class="hero-stat"><b>120<span>개</span></b><p>합성 SKU</p></div>
+        <div class="hero-stat"><b>3<span>년</span></b><p>합성 출고 실적</p></div>
+        <div class="hero-stat"><b>200<span>OK</span></b><p>GET /health 목표</p></div>
+      </div>
+
+      <div class="round-progress" aria-hidden="true"><span style="width:25%;"></span></div>
+    </div>
+  </section>
+
+  <!-- ================= GOAL ================= -->
+  <section class="section" id="goal">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <span class="section-tag">Goal</span>
+        <h2>이 회차의 목표</h2>
+        <p>화려한 모델을 만드는 대신, 운영할 수 있는 시스템의 뼈대를 먼저 세웁니다.</p>
+      </div>
+
+      <div class="grid grid-3">
+        <article class="card reveal">
+          <div class="icon-box solid">01</div>
+          <h3>설계도 1장</h3>
+          <p>React · Spring Boot · FastAPI · Database의 역할을 나누고, 각 계층이 어떤 책임을 갖는지 정리합니다.</p>
+        </article>
+        <article class="card reveal">
+          <div class="icon-box solid">02</div>
+          <h3>DB 스키마 초안</h3>
+          <p>출고 실적, 예측 결과, 모델 버전, 성능 지표를 담는 네 개의 테이블을 설계합니다.</p>
+        </article>
+        <article class="card reveal">
+          <div class="icon-box solid">03</div>
+          <h3>FastAPI 헬스체크</h3>
+          <p>서버를 띄우고 <code>GET /health</code>가 200 OK와 JSON을 돌려주게 만듭니다.</p>
+        </article>
+      </div>
+
+      <div class="callout note reveal" style="margin-top:24px;">
+        <b>CHECK</b>
+        <span>
+          이 회차에는 아직 모델이 없습니다. <code>/health</code>의 <code>status</code>가
+          <code>model_not_loaded</code>로 나오는 것이 정상입니다. 모델은 2회차에서 연결합니다.
+        </span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= CONCEPT ================= -->
+  <section class="section alt" id="concept">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <span class="section-tag">Concept</span>
+        <h2>모델을 만드는 일 vs 모델을 운영하는 일</h2>
+        <p>
+          노트북을 덮는 순간 “MAPE 8%”라는 숫자는 아무 일도 하지 않습니다.
+          내일 아침 발주 담당자가 그 값을 어디서 보고, 다음 달에도 유지된다고 누가 보증할 수 있을까요.
+        </p>
+      </div>
+
+      <div class="grid grid-2">
+        <div class="panel reveal">
+          <h3>모델 개발</h3>
+          <ul class="check-list">
+            <li><span class="ico">1</span><span>시계열 전처리와 피처 엔지니어링</span></li>
+            <li><span class="ico">2</span><span>통계 · 머신러닝 · 딥러닝 모델 비교</span></li>
+            <li><span class="ico">3</span><span>MAE · RMSE · MAPE 평가</span></li>
+            <li><span class="ico">4</span><span>백테스팅을 통한 모델 선정</span></li>
+          </ul>
+          <p class="muted" style="margin-top:16px;">한 번 잘 맞추는 것이 목표입니다.</p>
+        </div>
+
+        <div class="panel accent reveal">
+          <h3>예측 운영</h3>
+          <ul class="check-list">
+            <li><span class="ico">1</span><span>모델을 API로 감싸 다른 시스템이 호출하게 하기</span></li>
+            <li><span class="ico">2</span><span>예측이 실제와 얼마나 맞았는지 상시 추적하기</span></li>
+            <li><span class="ico">3</span><span>성능이 떨어지면 새 데이터로 재학습해 교체하기</span></li>
+            <li><span class="ico">4</span><span>예측값을 안전재고 · 발주 · 배차 · KPI로 연결하기</span></li>
+          </ul>
+          <p class="muted" style="margin-top:16px;">계속 맞게 유지하는 것이 목표입니다.</p>
+        </div>
+      </div>
+
+      <div class="grid grid-2" style="margin-top:20px;">
+        <div class="callout warn reveal">
+          <b>DRIFT</b>
+          <span>
+            <strong>데이터 드리프트</strong>는 입력 데이터의 분포가 달라지는 것,
+            <strong>컨셉 드리프트</strong>는 입력과 정답의 관계가 달라지는 것입니다.
+            신규 거래처, 유가·환율, WMS 업그레이드, 신규 SKU가 대표적인 원인입니다.
+          </span>
+        </div>
+        <div class="callout note reveal">
+          <b>MLOps</b>
+          <span>
+            서빙 · 모니터링 · 재학습 · 업무 연계를 묶어 MLOps라고 부릅니다.
+            이름은 거창하지만 결국 ‘만들고 끝내지 않고, 계속 돌아가게 관리하는 일’입니다.
+          </span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= MLOPS 4 AXES ================= -->
+  <section class="section" id="mlops">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <span class="section-tag">Four Axes</span>
+        <h2>예측 관리를 이루는 네 개의 축</h2>
+        <p>이후 회차는 이 네 축을 하나씩 구체화하는 과정입니다.</p>
+      </div>
+
+      <div class="grid grid-4">
+        <article class="card reveal">
+          <div class="icon-box">01</div>
+          <h3>서빙</h3>
+          <p>모델을 API로 감싸 다른 시스템이 호출할 수 있게 합니다.</p>
+        </article>
+        <article class="card reveal">
+          <div class="icon-box">02</div>
+          <h3>모니터링</h3>
+          <p>예측과 실제의 차이를 추적하고 기준을 넘으면 경보합니다.</p>
+        </article>
+        <article class="card reveal">
+          <div class="icon-box">03</div>
+          <h3>재학습</h3>
+          <p>성능이 떨어지면 새 데이터로 학습해 모델을 교체합니다.</p>
+        </article>
+        <article class="card reveal">
+          <div class="icon-box">04</div>
+          <h3>업무 연계</h3>
+          <p>예측을 안전재고·발주·배차·KPI 같은 업무로 연결합니다.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= ARCHITECTURE ================= -->
+  <section class="section alt" id="architecture">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <span class="section-tag">Architecture</span>
+        <h2>4계층 아키텍처</h2>
+        <p>
+          우리가 10회차에 걸쳐 만들 시스템은 네 계층으로 나뉩니다.
+          이 회차에서는 전체 그림을 그리고 FastAPI와 DB의 첫 연결을 확인합니다.
+        </p>
+      </div>
+
+      <div class="arch-flow reveal">
+        <div class="arch-node">
+          <span class="port">:5173</span>
+          <div class="arch-icon" style="background:linear-gradient(135deg,#1C93A8,#0B5D7A);">UI</div>
+          <h4>React</h4>
+          <p>예측 대시보드와 발주 화면. 계산은 하지 않고 보여주기만 합니다.</p>
+          <div class="tagline">PRESENTATION</div>
+        </div>
+        <div class="arch-arrow" aria-hidden="true"><span>→</span></div>
+
+        <div class="arch-node">
+          <span class="port">:8080</span>
+          <div class="arch-icon" style="background:linear-gradient(135deg,#2FAE8E,#1C93A8);">API</div>
+          <h4>Spring Boot</h4>
+          <p>로그인, 권한, 발주 승인, 재고 조회 같은 업무 로직을 담당합니다.</p>
+          <div class="tagline">BUSINESS</div>
+        </div>
+        <div class="arch-arrow" aria-hidden="true"><span>→</span></div>
+
+        <div class="arch-node highlight">
+          <span class="port">:8000</span>
+          <div class="arch-icon" style="background:linear-gradient(135deg,#E0982B,#D2603F);">AI</div>
+          <h4>FastAPI</h4>
+          <p>모델을 메모리에 올려두고 예측만 담당합니다. 이번 회차는 헬스체크까지입니다.</p>
+          <div class="tagline">FORECAST</div>
+        </div>
+        <div class="arch-arrow" aria-hidden="true"><span>→</span></div>
+
+        <div class="arch-node highlight">
+          <span class="port">DB</span>
+          <div class="arch-icon" style="background:linear-gradient(135deg,#5D7481,#16323F);">DB</div>
+          <h4>Database</h4>
+          <p>실적, 예측 결과, 모델 버전, 성능 지표를 기록합니다.</p>
+          <div class="tagline">SQLITE / POSTGRESQL</div>
+        </div>
+      </div>
+
+      <div class="arch-caption reveal">
+        <span class="pill green">이번 회차 구현</span>
+        <span class="pill gray">2회차 이후 확장</span>
+        <span class="pill">역할의 경계를 먼저 합의</span>
+      </div>
+
+      <div class="split" style="margin-top:28px;">
+        <div class="panel reveal">
+          <h3>배치 예측을 기본으로 하는 이유</h3>
+          <ul class="check-list">
+            <li><span class="ico">1</span><span><b>예측 대상이 내일 이후</b> — 1초 전 데이터가 결과를 바꾸지 않습니다.</span></li>
+            <li><span class="ico">2</span><span><b>발주는 하루 단위 업무</b> — 초 단위 최신성이 필요하지 않습니다.</span></li>
+            <li><span class="ico">3</span><span><b>SKU가 수천 개</b> — 매 요청마다 계산하면 응답이 감당되지 않습니다.</span></li>
+            <li><span class="ico">4</span><span><b>AI 서버 장애에 대비</b> — 어제 저장된 예측값으로 화면은 정상 동작합니다.</span></li>
+          </ul>
+        </div>
+
+        <div class="panel dark reveal">
+          <h3>설계 결정은 이유와 함께</h3>
+          <ul class="check-list">
+            <li><span class="ico">1</span><span><b>배치 우선</b> — SKU가 많고 발주가 일 단위이므로</span></li>
+            <li><span class="ico">2</span><span><b>AI 서버 분리</b> — PyTorch 생태계를 쓰고 모델 교체를 독립시키기 위해</span></li>
+            <li><span class="ico">3</span><span><b>화면은 DB만 읽기</b> — AI 서버 장애가 업무 화면을 멈추지 않도록</span></li>
+            <li><span class="ico">4</span><span><b>모델 버전 함께 저장</b> — 성능 추적과 롤백의 근거를 남기기 위해</span></li>
+            <li><span class="ico">5</span><span><b>예측 시점·대상 일자 분리</b> — 예측 시점별 정확도를 분석하기 위해</span></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= DB SCHEMA ================= -->
+  <section class="section" id="schema">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <span class="section-tag">Database</span>
+        <h2>네 개의 테이블</h2>
+        <p>실적과 예측을 같은 곳에 두지 않고, 시점과 버전을 기준으로 나눠 기록합니다.</p>
+      </div>
+
+      <div class="table-wrap reveal">
+        <table>
+          <thead>
+            <tr><th>테이블</th><th>역할</th><th>핵심 컬럼</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code class="path">sales_actual</code></td>
+              <td>실제 출고 실적</td>
+              <td>일자 · SKU · 수량</td>
+            </tr>
+            <tr>
+              <td><code class="path">prediction_result</code></td>
+              <td>예측 결과</td>
+              <td>예측일 · 대상일 · SKU · 예측량 · 모델 버전</td>
+            </tr>
+            <tr>
+              <td><code class="path">model_version</code></td>
+              <td>모델 이력</td>
+              <td>버전 · 학습일 · 검증 MAPE · 상태</td>
+            </tr>
+            <tr>
+              <td><code class="path">prediction_metric</code></td>
+              <td>성능 지표</td>
+              <td>일자 · 모델 버전 · MAE · MAPE · 지평</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="split" style="margin-top:24px;">
+        <div class="panel reveal">
+          <h3>왜 예측 시점과 대상 일자를 나눌까</h3>
+          <p>
+            같은 날짜를 7일 전에도, 1일 전에도 예측하며 값은 모두 다릅니다.
+            발주 리드타임이 7일이면 7일 전 예측의 정확도를, 긴급 보충이 1일이면
+            1일 전 예측의 정확도를 봐야 합니다.
+          </p>
+          <div class="callout note" style="margin-top:16px;">
+            <b>KEY</b>
+            <span>
+              정확도는 하나의 숫자가 아닙니다. 멀리 볼수록 오차가 커지므로
+              성능 지표의 기본키에 <code>horizon_days</code>가 들어갑니다.
+            </span>
+          </div>
+        </div>
+
+        <div class="code-card reveal">
+          <div class="head"><b>prediction_result</b><span>개념 예시</span></div>
+<pre><span class="key">predicted_at</span>   예측을 수행한 시점
+<span class="key">target_date</span>    예측 대상 날짜
+<span class="key">sku_code</span>       품목 코드
+<span class="key">predicted_qty</span>  예측 수량
+<span class="key">model_version</span>  사용한 모델 버전
+
+<span class="cmt">-- 같은 대상일이라도 예측 시점이 다르면</span>
+<span class="cmt">-- 별도의 행으로 남습니다.</span></pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= ARTIFACTS ================= -->
+  <section class="section alt" id="artifacts">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <span class="section-tag">Artifact</span>
+        <h2>모델과 전처리기를 함께 보관합니다</h2>
+        <p>
+          모델 파일만 챙기고 학습 때 fit한 전처리기를 두고 오면,
+          서빙할 때 오류도 로그도 깨끗한데 예측만 조용히 틀립니다.
+        </p>
+      </div>
+
+      <div class="grid grid-2">
+        <div class="panel reveal">
+          <h3>아티팩트 4종</h3>
+          <ul class="check-list">
+            <li><span class="ico">M</span><span><b>model.pth / model.pkl</b> — 학습된 가중치</span></li>
+            <li><span class="ico">S</span><span><b>scaler.pkl</b> — 학습 때 fit된 전처리기</span></li>
+            <li><span class="ico">F</span><span><b>features.json</b> — 컬럼 순서, lag, 윈도우 정의</span></li>
+            <li><span class="ico">J</span><span><b>meta.json</b> — 학습일, 검증 MAPE, 버전</span></li>
+          </ul>
+          <div class="callout success" style="margin-top:18px;">
+            <b>TIP</b>
+            <span>저장할 때는 모델 객체째 저장하지 않고 <code>state_dict</code>를, 불러올 때는 <code>map_location</code>과 <code>eval()</code>을 챙깁니다.</span>
+          </div>
+        </div>
+
+        <div class="panel dark reveal">
+          <h3>트레이닝-서빙 스큐</h3>
+          <p>
+            학습과 서빙의 전처리가 달라지면 모델은 조용히 틀립니다.
+            그래서 같은 전처리기와 피처 정의를 모델과 함께 버전 관리합니다.
+          </p>
+          <ul class="check-list" style="margin-top:18px;">
+            <li><span class="ico">A</span><span>학습: 과거 전체 데이터, 가끔, 느리게</span></li>
+            <li><span class="ico">B</span><span>서빙: 최신 데이터 일부, 상시, 빠르게</span></li>
+            <li><span class="ico">C</span><span>공통: 동일한 스케일러와 피처 순서</span></li>
+          </ul>
+          <div class="callout dark" style="margin-top:18px;">
+            <strong>원칙</strong>
+            <span>모델을 교체할 때는 모델·전처리기·메타데이터를 한 세트로 교체합니다.</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= RUN ================= -->
+  <section class="section" id="run">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <span class="section-tag">Practice</span>
+        <h2>이번 회차의 실습</h2>
+        <p>가상환경을 만들고 합성 데이터를 생성한 뒤, 스키마를 적재하고 FastAPI를 실행합니다.</p>
+      </div>
+
+      <div class="grid grid-2">
+        <div class="run-card reveal">
+          <div class="head"><b>1 · 환경과 데이터 준비</b><span>프로젝트 루트</span></div>
+<pre><span class="cmt"># 가상환경과 의존성</span>
+<span class="cmd">python -m venv .venv</span>
+<span class="cmd">.venv\Scripts\activate</span>
+<span class="cmd">pip install -r requirements.txt</span>
+
+<span class="cmt"># 합성 데이터 생성 · DB 적재</span>
+<span class="cmd">python -m scripts.generate_data</span>
+<span class="cmd">python -m scripts.init_db</span></pre>
+        </div>
+
+        <div class="run-card reveal">
+          <div class="head"><b>2 · FastAPI 실행</b><span>포트 8000</span></div>
+<pre><span class="cmt"># AI 서버 실행</span>
+<span class="cmd">uvicorn app.main:app --app-dir ai-server --reload --port 8000</span>
+
+<span class="cmt"># 브라우저에서 확인</span>
+<span class="str">http://127.0.0.1:8000/docs</span>
+<span class="str">http://127.0.0.1:8000/health</span></pre>
+        </div>
+      </div>
+
+      <div class="split" style="margin-top:24px;">
+        <div class="panel reveal">
+          <h3>다루는 파일</h3>
+          <div class="table-wrap" style="box-shadow:none;border:0;">
+            <table style="min-width:0;">
+              <tbody>
+                <tr><td><code class="path">db/schema.sql</code></td><td>전체 테이블 설계. 이번 회차는 앞의 4개를 봅니다.</td></tr>
+                <tr><td><code class="path">ai-server/app/config.py</code></td><td>공통 설정 (window 28, horizon 7)</td></tr>
+                <tr><td><code class="path">ai-server/app/db.py</code></td><td>DB 연결과 UPSERT 헬퍼</td></tr>
+                <tr><td><code class="path">ai-server/app/main.py</code></td><td><code>GET /health</code></td></tr>
+                <tr><td><code class="path">scripts/generate_data.py</code></td><td>실습용 합성 데이터 생성기</td></tr>
+                <tr><td><code class="path">scripts/init_db.py</code></td><td>스키마 생성 + CSV 적재</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="code-card reveal">
+          <div class="head"><b>GET /health</b><span>이번 회차 응답 예시</span></div>
+<pre>{
+  <span class="key">"status"</span>: <span class="str">"model_not_loaded"</span>,
+  <span class="key">"model_version"</span>: <span class="str">null</span>,
+  <span class="key">"device"</span>: <span class="str">null</span>,
+  <span class="key">"checked_at"</span>: <span class="str">"..."</span>
+}</pre>
+        </div>
+      </div>
+
+      <div class="callout warn reveal" style="margin-top:24px;">
+        <b>NOTE</b>
+        <span>
+          <code>db/schema.sql</code>은 10회차까지의 전체 설계입니다.
+          표마다 몇 회차에 쓰는지 주석이 달려 있으므로, 이번 회차에서는 앞의 네 테이블만 확인합니다.
+        </span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= NEXT ================= -->
+  <section class="section alt tight">
+    <div class="wrap">
+      <div class="page-nav reveal">
+        <a href="../index.html">
+          <small>SERIES HOME</small>
+          <b>← 시리즈 소개로 돌아가기</b>
+        </a>
+        <a class="next" href="../7_A_02/index.html">
+          <small>NEXT · ROUND 02</small>
+          <b>FastAPI 예측 API 구현 →</b>
+        </a>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <div>
+      <div class="fbrand">
+        <span class="brand-mark" style="width:26px;height:26px;border-radius:8px;">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="width:15px;height:15px;" aria-hidden="true">
+            <path d="M3 17l5-5 3 3 7-7"/><path d="M15 8h5v5"/>
+          </svg>
+        </span>
+        스마트물류 예측 관리 · 01회차
+      </div>
+      <p class="disc">
+        7번 과목 · 스마트물류 운영 및 분석 · 실습 프로젝트 소개 페이지.<br>
+        실습용 합성 데이터를 사용했으며 개인정보를 포함하지 않습니다.
+      </p>
+    </div>
+    <nav class="foot-links" aria-label="회차 바로가기">
+      <a href="../index.html">시리즈 홈</a>
+      <a href="../7_A_02/index.html">02회차</a>
+      <a href="../7_A_03/index.html">03회차</a>
+      <a href="../7_A_04/index.html">04회차</a>
+    </nav>
+  </div>
+</footer>
+
+<script src="../assets/site.js"></script>
+</body>
+</html>
