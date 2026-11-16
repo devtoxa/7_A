@@ -1,0 +1,77 @@
+:root {
+  --ink: #16323F; --sub: #5D7481; --line: #D0E2EA;
+  --primary: #0B5D7A; --teal: #1C93A8; --mint: #2FAE8E;
+  --amber: #E0982B; --coral: #D2603F; --tint: #EAF4F8; --tint2: #F5F9FB;
+}
+* { box-sizing: border-box; }
+body { margin: 0; font-family: "맑은 고딕", "Malgun Gothic", sans-serif; color: var(--ink); background: #fff; }
+h2 { font-size: 20px; margin: 0 0 16px; display: flex; align-items: center; gap: 12px; }
+
+.topnav { display: flex; gap: 6px; padding: 12px 20px; border-bottom: 1px solid var(--line); }
+.topnav button { border: 1px solid var(--line); background: #fff; border-radius: 6px;
+  padding: 8px 14px; cursor: pointer; font-size: 13px; display: flex; flex-direction: column; }
+.topnav button.on { background: var(--primary); color: #fff; border-color: var(--primary); }
+.topnav small { font-size: 10px; opacity: .7; }
+
+.page { padding: 20px; }
+.layout { display: grid; grid-template-columns: 220px 1fr; min-height: calc(100vh - 56px); }
+main { padding: 20px; }
+
+.sku-picker { background: #0A3B4E; color: #fff; padding: 16px 12px; }
+.sku-picker .brand { font-weight: bold; font-size: 13px; margin-bottom: 12px; }
+.sku-picker input { width: 100%; padding: 6px 8px; border-radius: 4px; border: none; font-size: 12px; }
+.sku-picker ul { list-style: none; padding: 0; margin: 12px 0 0; }
+.sku-picker li { padding: 8px; border-radius: 4px; font-size: 12px; cursor: pointer; color: #8FB3C2; }
+.sku-picker li.on { background: #13596F; color: #fff; font-weight: bold; }
+.sku-picker li span { display: block; font-size: 10px; opacity: .8; }
+
+.kpi-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 16px; }
+.kpi { background: var(--tint2); border: 1px solid var(--line); border-radius: 6px; padding: 12px; }
+.kpi .label { font-size: 11px; color: var(--sub); display: block; }
+.kpi strong { font-size: 22px; }
+.kpi.good strong { color: var(--mint); }
+.kpi.warn strong { color: var(--coral); }
+.kpi.info strong { color: var(--primary); }
+.kpi.empty strong { color: var(--sub); }
+.kpi .note { display: block; font-size: 11px; color: var(--sub); margin-top: 2px; }
+
+.banner.warn { background: #FCF4E4; border: 1px solid #F0DCB4; color: #6B4E14;
+  padding: 10px 14px; border-radius: 6px; margin-bottom: 12px; font-size: 13px; }
+.error-box { background: #FBF1EE; border: 1px solid #EED3C9; color: #7A3A28;
+  padding: 14px; border-radius: 6px; }
+.error-box p { margin: 6px 0 0; font-size: 13px; }
+
+.skeleton .bar { height: 18px; background: #DCE8EE; border-radius: 9px; margin-bottom: 10px; width: 60%; }
+.skeleton .bar.short { width: 35%; }
+.skeleton .chart { height: 220px; background: #DCE8EE; border-radius: 6px; }
+
+.tabs { display: flex; gap: 6px; margin-bottom: 12px; }
+.tabs button { border: 1px solid var(--line); background: #fff; border-radius: 16px;
+  padding: 5px 14px; font-size: 12px; cursor: pointer; }
+.tabs button.on { background: var(--teal); color: #fff; border-color: var(--teal); }
+
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { background: var(--primary); color: #fff; padding: 8px; text-align: left; }
+td { padding: 8px; border-bottom: 1px solid var(--line); }
+tr:nth-child(even) td { background: var(--tint2); }
+.approve:disabled { opacity: .45; cursor: not-allowed; }
+.approve { background: var(--mint); color: #fff; border: none; border-radius: 4px;
+  padding: 4px 12px; cursor: pointer; font-size: 12px; }
+.badge { font-size: 11px; padding: 4px 10px; border-radius: 12px; }
+.badge.warn { background: #FBF1EE; color: var(--coral); border: 1px solid #EED3C9; }
+.hint { font-size: 12px; color: var(--sub); font-style: italic; }
+
+.kpi-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.kpi-card { background: var(--tint2); border: 1px solid var(--line); border-radius: 6px; padding: 14px; }
+.kpi-card .label { font-size: 11px; color: var(--sub); display: block; }
+.kpi-card strong { font-size: 22px; display: block; margin: 4px 0; }
+.kpi-card strong.ok { color: var(--mint); }
+.kpi-card strong.miss { color: var(--coral); }
+.kpi-card .target { font-size: 11px; color: var(--sub); }
+.kpi-card.empty { background: #F4F5F6; border-style: dashed; }
+.kpi-card.empty strong { color: var(--sub); }
+.kpi-card .reason { font-size: 11px; color: var(--sub); margin: 8px 0 0; line-height: 1.4; }
+.bar-bg { height: 8px; background: #E3EDF2; border-radius: 4px; margin-top: 8px; }
+.bar-fill { height: 8px; border-radius: 4px; }
+.bar-fill.ok { background: var(--mint); }
+.bar-fill.miss { background: var(--coral); }
