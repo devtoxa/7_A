@@ -7,6 +7,8 @@
 const fmt = (d) => String(d).slice(5).replace("-", "/");
 
 export function toRows(data, actuals = []) {
+  // actuals  = [{date:'2026-03-29', qty:'412'}, {date:'2026-03-30', qty:'398'}]
+  // data.predictions = [{targetDate:'2026-03-31', predictedQty:'405.2'}, {targetDate:'2026-04-01', predictedQty:'420.0'}]
   const rows = actuals.map((a) => ({ date: fmt(a.date), actual: Number(a.qty) }));
 
   const last = rows.at(-1);

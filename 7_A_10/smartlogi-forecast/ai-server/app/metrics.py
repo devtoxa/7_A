@@ -94,3 +94,11 @@ def recent_metrics(db, metric_date, horizon: int = 1, days: int = 14,
         sql += " AND model_version = :v"
     sql += " ORDER BY metric_date"
     return fetch_all(db, sql, f=start, t=str(metric_date), h=horizon, sc=scope, v=version)
+
+
+
+result = compute_metrics(
+    np.array([440, 410, 505, 480]), 
+    np.array([428, 455, 470, 512])
+)
+print(result)
